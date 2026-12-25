@@ -1,11 +1,9 @@
 name: Dependabot Auto-Merge
 
 on:
-  pull_request_target:
-    types:
-      - opened
-      - reopened
-      - synchronize
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
 
 permissions:
   pull-requests: write
@@ -13,34 +11,41 @@ permissions:
 
 jobs:
   auto-merge:
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      - name: Merge Dependabot PR if no conflict
+      - name: Merge conflict-free Dependabot PRs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          # Wait briefly for GitHub to compute mergeability when it is still null
-          mergeable="null"
-          for i in 1 2 3 4 5 6; do
-            mergeable=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.mergeable')
-            if [ "$mergeable" != "null" ]; then
-              break
-            fi
-            sleep 5
-          done
+          PR_NUMBERS=$(gh pr list --repo "$REPO" --state open --author "app/dependabot" --json number --jq '.[].number')
 
-          if [ "$mergeable" != "true" ]; then
-            echo "PR #${PR_NUMBER} is not cleanly mergeable (mergeable=${mergeable}); skipping."
+          if [ -z "$PR_NUMBERS" ]; then
+            echo "No open Dependabot PRs found."
             exit 0
           fi
 
-          if gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash --delete-branch 2>/dev/null; then
-            echo "Enabled auto-merge for PR #${PR_NUMBER}."
-          else
-            gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch
-            echo "Merged PR #${PR_NUMBER}."
-          fi
+          for num in $PR_NUMBERS; do
+            mergeable="null"
+            for i in 1 2 3 4 5 6; do
+              mergeable=$(gh api "repos/${REPO}/pulls/${num}" --jq 'if .mergeable == null then "null" else (.mergeable | tostring) end')
+              if [ "$mergeable" != "null" ]; then
+                break
+              fi
+              sleep 5
+            done
+
+            if [ "$mergeable" != "true" ]; then
+              echo "PR #${num} is not cleanly mergeable (mergeable=${mergeable}); skipping."
+              continue
+            fi
+
+            if gh pr merge "$num" --repo "$REPO" --auto --squash --delete-branch 2>/dev/null; then
+              echo "Enabled auto-merge for PR #${num}."
+            elif gh pr merge "$num" --repo "$REPO" --squash --delete-branch; then
+              echo "Merged PR #${num}."
+            else
+              echo "Could not merge PR #${num} (likely conflict or branch policy); skipping."
+            fi
+          done
