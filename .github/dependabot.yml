@@ -1,0 +1,6 @@
+# Dependabot configuration
+# This repository currently has no package manifests (pure static HTML/CSS/JS
+# and Python standard library only). Add ecosystem entries under `updates:` if
+# dependencies or GitHub Actions workflows are introduced in the future.
+version: 2
+updates: []

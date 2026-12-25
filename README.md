@@ -39,3 +39,7 @@ To update the local database with new OpenStreetMap data:
 python3 fetch_data.py
 ```
 This script securely queries the Overpass index for the entire Swiss bounding box, isolating the precise BBQ tags.
+
+## Maintenance
+
+- **Dependabot:** Vulnerability alerts and automated security updates are enabled on the repository, with `.github/dependabot.yml` configured (currently no external package manifests are tracked, as the app uses vanilla HTML/CSS/JS and Python's standard library).
