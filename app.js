@@ -158,6 +158,7 @@ btnToggleMap.addEventListener('click', () => {
     mapContainer.classList.add('active');
     listContainer.classList.remove('active');
     map.invalidateSize();
+    applyFiltersAndRender();
 });
 
 btnToggleList.addEventListener('click', () => {
@@ -165,7 +166,7 @@ btnToggleList.addEventListener('click', () => {
     btnToggleMap.classList.remove('active');
     listContainer.classList.add('active');
     mapContainer.classList.remove('active');
-    renderListView();
+    applyFiltersAndRender();
 });
 
 // Map Movement
@@ -173,11 +174,7 @@ let debounceTimer;
 map.on('moveend', () => {
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
-        if (map.getZoom() >= 10) {
-            applyFiltersAndRender();
-        } else {
-            markersLayer.clearLayers();
-        }
+        applyFiltersAndRender();
     }, 400);
 });
 
@@ -251,37 +248,48 @@ async function batchFetchWeatherForVisible() {
     hideLoading();
 }
 
-function applyFiltersAndRender() {
-    if (map.getZoom() < 10 && mapContainer.classList.contains('active')) {
-        markersLayer.clearLayers();
-        return;
-    }
-    
+function getVisibleFilteredSpots() {
     const bounds = map.getBounds();
-    const visibleAndFiltered = spotsData.filter(node => {
+    return spotsData.filter(node => {
         if (!bounds.contains([node.lat, node.lon])) return false;
         if (!isSpotMatchingAmenities(node)) return false;
-        
+
         // Advanced Weather Filters
         if (filters.snow_none || filters.snow_some || filters.weather_sunny || filters.weather_cloudy) {
             const cached = weatherCache[`${node.lat},${node.lon}`];
             if (!cached) return false; // If not fetched, hide (they must click explicit 'Apply' which fetches them all)
-            
+
             if (filters.snow_none && cached.snowDepthCM > 0) return false;
             if (filters.snow_some && cached.snowDepthCM === 0) return false;
-            
+
             if (cached.weathercode !== null) {
                 const wmoDecoded = decodeWMO(cached.weathercode);
                 if (filters.weather_sunny && wmoDecoded.category !== 'SUNNY') return false;
                 if (filters.weather_cloudy && wmoDecoded.category !== 'CLOUDY') return false;
             }
         }
-        
+
         return true;
     });
-    
-    renderMapMarkers(visibleAndFiltered);
-    if (!mapContainer.classList.contains('active')) {
+}
+
+function applyFiltersAndRender() {
+    const isMapActive = mapContainer.classList.contains('active');
+    const isZoomEnough = map.getZoom() >= 10;
+
+    if (!isZoomEnough) {
+        markersLayer.clearLayers();
+        if (isMapActive) {
+            return;
+        }
+    }
+
+    const visibleAndFiltered = getVisibleFilteredSpots();
+
+    if (isZoomEnough) {
+        renderMapMarkers(visibleAndFiltered);
+    }
+    if (!isMapActive) {
         renderListView(visibleAndFiltered);
     }
 }
@@ -308,10 +316,7 @@ function renderMapMarkers(spots) {
 }
 
 function renderListView(spotsObj) {
-    const spots = spotsObj || (function() {
-        const bounds = map.getBounds();
-        return spotsData.filter(node => bounds.contains([node.lat, node.lon]) && isSpotMatchingAmenities(node));
-    })();
+    const spots = spotsObj || getVisibleFilteredSpots();
     
     listItemsWrapper.innerHTML = '';
     
